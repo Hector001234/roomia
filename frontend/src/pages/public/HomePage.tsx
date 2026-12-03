@@ -39,6 +39,7 @@ export const HomePage: React.FC = () => {
   const [checkIn, setCheckIn] = useState('2026-11-20');
   const [checkOut, setCheckOut] = useState('2026-11-23');
   const [guests, setGuests] = useState(2);
+  const [hasActiveSearch, setHasActiveSearch] = useState(false);
 
   // Minimalist Controls
   const [showTaxes, setShowTaxes] = useState(false);
@@ -81,6 +82,16 @@ export const HomePage: React.FC = () => {
   // Real-time cross-tab/cross-port sync when Admin (:5175) creates, pauses, or reactivates a listing
   useEffect(() => {
     const syncLive = async () => {
+      if (!hasActiveSearch && !city.trim() && selectedCategory === 'Todos') {
+        const res = await roomiaApi.fetchCatalog(50, 0);
+        if (res.ok && res.data) {
+          setAllListings(res.data.data);
+          setFilteredListings(applyClientFilters(res.data.data, activeFilters));
+          setReviews(res.data.reviews);
+        }
+        return;
+      }
+
       const res = await roomiaApi.searchListings({
         city,
         category: selectedCategory,
@@ -100,7 +111,7 @@ export const HomePage: React.FC = () => {
       window.removeEventListener('focus', onFocus);
       window.clearInterval(interval);
     };
-  }, [city, selectedCategory, guests, checkIn, checkOut, activeFilters]);
+  }, [hasActiveSearch, city, selectedCategory, guests, checkIn, checkOut, activeFilters]);
 
   const applyClientFilters = (base: ListingItem[], filters: FilterCriteria) => {
     return base.filter((item) => {
@@ -119,6 +130,7 @@ export const HomePage: React.FC = () => {
 
   const handleSearchSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    setHasActiveSearch(true);
     setLoading(true);
     setErrorMsg(null);
     const res = await roomiaApi.searchListings({
@@ -139,14 +151,19 @@ export const HomePage: React.FC = () => {
 
   const handleCategorySelect = (catId: string) => {
     setSelectedCategory(catId);
+    if (catId === 'Todos' && !city.trim()) {
+      setHasActiveSearch(false);
+      void fetchCatalogData();
+      return;
+    }
     void (async () => {
       setLoading(true);
       const res = await roomiaApi.searchListings({
         city,
         category: catId,
         guests,
-        checkIn,
-        checkOut,
+        checkIn: hasActiveSearch ? checkIn : '',
+        checkOut: hasActiveSearch ? checkOut : '',
       });
       setLoading(false);
       if (res.ok && res.data) {
